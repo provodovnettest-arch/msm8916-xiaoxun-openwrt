@@ -90,7 +90,7 @@ index 5b13b6a..f8c5edf 100644
 +endef
 +
 @@ -356,3 +381,17 @@ This module adds support for Qualcomm Technologies 802.11ax family of
- chipset.
+ chipsets.
  endef
  
 +define KernelPackage/wcn36xx
