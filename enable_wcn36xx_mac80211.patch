@@ -1,4 +1,5 @@
-diff --git a/oopenwrt/package/kernel/mac80211/ath.mk b/openwrt/package/kernel/mac80211/ath.mk
+
+diff --git a/openwrt/package/kernel/mac80211/ath.mk b/openwrt/package/kernel/mac80211/ath.mk
 index 5b13b6a..f8c5edf 100644
 --- a/openwrt/package/kernel/mac80211/ath.mk
 +++ b/openwrt/package/kernel/mac80211/ath.mk
@@ -22,8 +23,7 @@ index 5b13b6a..f8c5edf 100644
  endif
  
  ifdef CONFIG_PACKAGE_MAC80211_TRACING
-@@ -40,7 +42,7 @@ ifdef CONFIG_PACKAGE_MAC80211_TRACING
- endif
+@@ -40,7 +42,7 @@ endif
  
  config-$(call config_package,qcom-qmi-helpers) += QCOM_QMI_HELPERS
 -config-$(call config_package,ath,regular smallbuffers) += ATH_CARDS ATH_COMMON
@@ -39,7 +39,7 @@ index 5b13b6a..f8c5edf 100644
  config-$(CONFIG_PCI) += ATH9K_PCI
  config-$(CONFIG_ATH_USER_REGD) += ATH_USER_REGD ATH_REG_DYNAMIC_USER_REG_HINTS
  config-$(CONFIG_ATH9K_HWRNG) += ATH9K_HWRNG
-@@ -62,6 +65,7 @@ config-$(CONFIG_ATH11K_THERMAL) += ATH11K_THERMAL
+@@ -62,6 +65,7 @@ config-$(CONFIG_ATH12K_THERMAL) += ATH12K_THERMAL
  
  config-$(call config_package,ath9k-htc) += ATH9K_HTC
  config-$(call config_package,ath10k,regular) += ATH10K ATH10K_PCI
@@ -56,7 +56,11 @@ index 5b13b6a..f8c5edf 100644
    FILES:=$(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath.ko
    MENU:=1
  endef
-@@ -294,10 +298,30 @@ define KernelPackage/ath10k/config
+@@ -294,10 +298,31 @@ define KernelPackage/ath10k/config
+        config ATH10K_LEDS
+                bool "Enable LED support"
+                default y
+                depends on PACKAGE_kmod-ath10k || PACKAGE_kmod-ath10k-smallbuffers
  
         config ATH10K_THERMAL
                 bool "Enable thermal sensors and throttling support"
@@ -85,11 +89,8 @@ index 5b13b6a..f8c5edf 100644
 +Atheros IEEE 802.11ac family of chipsets with SDIO bus.
 +endef
 +
- define KernelPackage/ath10k-smallbuffers
-   $(call KernelPackage/ath10k)
-   TITLE+= (small buffers for low-RAM devices)
-@@ -356,6 +380,20 @@ This module adds support for Qualcomm Technologies 802.11ax family of
- chipsets with PCI bus.
+@@ -356,6 +381,20 @@ This module adds support for Qualcomm Technologies 802.11ax family of
+ chipset.
  endef
  
 +define KernelPackage/wcn36xx
@@ -106,6 +107,3 @@ index 5b13b6a..f8c5edf 100644
 +blocks in some Qualcomm SoCs
 +endef
 +
- define KernelPackage/ath12k
-   $(call KernelPackage/mac80211/Default)
-   TITLE:=Qualcomm 802.11be wireless chipset support
