@@ -36,7 +36,7 @@ jobs:
 
     - name: Load msm89xx target and packages
       run: |
-        git apply --unsafe-paths enable_wcn36xx_mac80211.patch
+        git apply --unsafe-paths --ignore-whitespace enable_wcn36xx_mac80211.patch
         mv msm89xx openwrt/target/linux/msm89xx
         mv packages openwrt/package/uz801
         if [ "${{ inputs.openwrt_version }}" == "openwrt-24.10" ]; then
