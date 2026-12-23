@@ -89,7 +89,7 @@ index 5b13b6a..f8c5edf 100644
 +Atheros IEEE 802.11ac family of chipsets with SDIO bus.
 +endef
 +
-@@ -356,6 +381,20 @@ This module adds support for Qualcomm Technologies 802.11ax family of
+@@ -356,3 +381,17 @@ This module adds support for Qualcomm Technologies 802.11ax family of
  chipset.
  endef
  
