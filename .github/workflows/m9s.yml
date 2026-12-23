@@ -111,7 +111,7 @@ jobs:
             "               default y\n"
             "               depends on PACKAGE_kmod-ath10k || PACKAGE_kmod-ath10k-sdio || PACKAGE_kmod-ath10k-smallbuffers\n",
             "ath10k thermal configuration"
-            )
+    )
 
         sdio_block = """
         define KernelPackage/ath10k-sdio
