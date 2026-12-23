@@ -102,12 +102,16 @@ jobs:
             "ath package dependencies"
         )
 
-        replace_once(
+                replace_once(
+            "       config ATH10K_THERMAL\n"
+            "               bool \"Enable thermal sensors and throttling support\"\n"
             "               depends on PACKAGE_kmod-ath10k || PACKAGE_kmod-ath10k-smallbuffers\n",
+            "       config ATH10K_THERMAL\n"
+            "               bool \"Enable thermal sensors and throttling support\"\n"
             "               default y\n"
             "               depends on PACKAGE_kmod-ath10k || PACKAGE_kmod-ath10k-sdio || PACKAGE_kmod-ath10k-smallbuffers\n",
             "ath10k thermal configuration"
-        )
+            )
 
         sdio_block = """
         define KernelPackage/ath10k-sdio
