@@ -214,6 +214,13 @@ jobs:
         test -f target/linux/msm89xx/Makefile
         test -f target/linux/msm89xx/msm8916/target.mk
         test -f target/linux/msm89xx/image/msm8916.mk
+        echo "=== Check custom target registration before defconfig ==="
+        grep -n 'BuildTarget' target/linux/msm89xx/Makefile
+        make -s prepare-tmpinfo
+        echo "=== msm89xx entries in generated target metadata ==="
+        grep -n -C 3 'msm89xx' tmp/.targetinfo tmp/.config-target.in || true
+        echo "=== Target directory scan result ==="
+        find tmp/info -maxdepth 1 -type f -print | sort
         make defconfig
         echo "=== Selected target ==="
         grep -E '^CONFIG_TARGET_(msm89xx|mediatek)|^CONFIG_TARGET.*DEVICE.*=' .config || true
@@ -261,7 +268,7 @@ jobs:
 
     - name: Organize files
       id: organize
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true'
+      if: success() && steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true'
       run: |
         cd openwrt/bin/targets/msm89xx/msm8916
         test -s openwrt-msm89xx-msm8916-generic-m9s-squashfs-gpt_both0.bin
