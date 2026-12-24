@@ -1,6 +1,12 @@
 
 name: OpenWrt Builder (M9S)
 on:
+  push:
+    paths:
+      - '.github/workflows/m9s.yml'
+      - 'diffconfig_m9s'
+      - 'msm89xx/**'
+      - 'packages/**'
   repository_dispatch:
   workflow_dispatch:
 
