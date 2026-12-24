@@ -39,7 +39,7 @@ jobs:
     - name: "Clone OpenWrt source code"
       run: |
         df -hT $PWD
-        git clone --depth=1 --branch "main" https://git.openwrt.org/openwrt/openwrt.git openwrt
+        git clone --depth=1 --branch "openwrt-25.12" https://git.openwrt.org/openwrt/openwrt.git openwrt
 
     - name: Load msm89xx target and packages
       run: |
