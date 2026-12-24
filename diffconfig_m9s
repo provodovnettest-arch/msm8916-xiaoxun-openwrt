@@ -1,3 +1,4 @@
+# rebuild trigger: run strict M9S workflow
 CONFIG_TARGET_msm89xx=y
 CONFIG_TARGET_msm89xx_msm8916=y
 CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-m9s=y
