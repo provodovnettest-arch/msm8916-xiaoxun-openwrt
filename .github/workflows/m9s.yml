@@ -261,7 +261,7 @@ jobs:
 
     - name: Organize files
       id: organize
-      if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
+      if: steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true'
       run: |
         cd openwrt/bin/targets/msm89xx/msm8916
         test -s openwrt-msm89xx-msm8916-generic-m9s-squashfs-gpt_both0.bin
