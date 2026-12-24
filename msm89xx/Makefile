@@ -3,6 +3,7 @@
 include $(TOPDIR)/rules.mk
 
 BOARD:=msm89xx
+ARCH:=aarch64
 BOARDNAME:=Boards based on Snapdragon 210/410/615 chipsets
 FEATURES:=ext4 usb usbgadget gpio fpu rootfs-part boot-part squashfs
 SUBTARGETS:=msm8916
