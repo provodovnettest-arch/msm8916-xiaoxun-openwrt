@@ -199,8 +199,11 @@ jobs:
         set -e
         cd openwrt
         rm -rf tmp
+        # The video feed pulls Qt5/Qt6 packages with recursive Kconfig deps.
+        # Exclude only that feed; install every package from the remaining feeds.
+        sed -i '/^src-git video /d' feeds.conf.default
         ./scripts/feeds update -a
-        ./scripts/feeds install -a -p packages -p luci -p routing -p telephony
+        ./scripts/feeds install -a
 
     - name: "Load diffconfig"
       run: |
