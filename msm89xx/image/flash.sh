@@ -7,6 +7,13 @@
 
 set -euo pipefail
 
+# SAFETY GUARD: M9S-E factory GPT compatibility has not been established.
+# Do not write GPT or bootloader partitions with this generic image.
+echo "ERROR: Flashing is disabled for safety."
+echo "The generated GPT does not preserve the factory M9S-E partition layout."
+echo "Do not continue or use EDL/fastboot write commands with this package."
+exit 1
+
 # Find a file by pattern at a given directory depth.
 find_image() {
     local dir="$1"
