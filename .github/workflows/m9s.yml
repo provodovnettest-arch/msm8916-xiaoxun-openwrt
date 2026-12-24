@@ -233,7 +233,16 @@ jobs:
       run: |
         cd openwrt
         echo -e "$(nproc) thread compile"
-        make -j$(nproc) || make -j1 || make -j1 V=s
+        if ! make -j$(nproc); then
+          echo "Parallel build failed; retrying serially."
+          if ! make -j1; then
+            echo "Serial build failed; retrying with verbose output."
+            if ! make -j1 V=s; then
+              echo "ERROR: all build attempts failed."
+              exit 1
+            fi
+          fi
+        fi
 
         echo "=== Verify M9S firmware outputs ==="
         find bin/targets -type f -name '*generic-m9s*' -print
@@ -267,6 +276,7 @@ jobs:
       uses: actions/upload-artifact@v4
       if: steps.organize.outputs.status == 'success' && !cancelled()
       with:
+        if-no-files-found: error
         name: openwrt_firmware_${{ env.DEVICE_NAME }}_${{ env.FILE_DATE }}
         path: |
           ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-squashfs-gpt_both0.bin
