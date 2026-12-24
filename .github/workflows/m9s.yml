@@ -222,7 +222,11 @@ jobs:
 
         echo "=== Verify M9S target was registered in Kconfig ==="
         grep -nE 'config TARGET_msm89xx(_msm8916)?|config TARGET_msm89xx_msm8916_DEVICE_generic-m9s' tmp/.config-target.in
-        grep -qE '^config TARGET_msm89xx
+        grep -qE '^config TARGET_msm89xx$' tmp/.config-target.in
+        grep -qE '^config TARGET_msm89xx_msm8916$' tmp/.config-target.in
+        grep -qE '^config TARGET_msm89xx_msm8916_DEVICE_generic-m9s$' tmp/.config-target.in
+
+        grep -E '^CONFIG_TARGET_(msm89xx|mediatek)|^CONFIG_TARGET.*DEVICE.*=' .config || true
           'CONFIG_TARGET_msm89xx=y' \
           'CONFIG_TARGET_msm89xx_msm8916=y' \
           'CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-m9s=y'; do
