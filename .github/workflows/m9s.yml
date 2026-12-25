@@ -254,12 +254,9 @@ jobs:
           fi
         fi
         for required in \
-          'openwrt-msm89xx-msm8916-generic-m9s-squashfs-gpt_both0.bin' \
           'openwrt-msm89xx-msm8916-generic-m9s-squashfs-boot.img' \
           'openwrt-msm89xx-msm8916-generic-m9s-squashfs-system.img' \
-          'openwrt-msm89xx-msm8916-generic-m9s.manifest' \
-          'openwrt-msm89xx-msm8916-generic-m9s-flash.sh' \
-          'openwrt-msm89xx-msm8916-generic-m9s-firmware.zip'; do
+          'openwrt-msm89xx-msm8916-generic-m9s.manifest'; do
           test -s "bin/targets/msm89xx/msm8916/$required" || {
             echo "ERROR: M9S artifact missing: $required"
             exit 1
@@ -274,7 +271,8 @@ jobs:
       if: success() && steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true'
       run: |
         cd openwrt/bin/targets/msm89xx/msm8916
-        test -s openwrt-msm89xx-msm8916-generic-m9s-squashfs-gpt_both0.bin
+        test -s openwrt-msm89xx-msm8916-generic-m9s-squashfs-boot.img
+        test -s openwrt-msm89xx-msm8916-generic-m9s-squashfs-system.img
         rm -rf packages
         echo "FIRMWARE=$PWD" >> $GITHUB_ENV
         echo "status=success" >> $GITHUB_OUTPUT
@@ -286,9 +284,6 @@ jobs:
         if-no-files-found: error
         name: openwrt_firmware_${{ env.DEVICE_NAME }}_${{ env.FILE_DATE }}
         path: |
-          ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-squashfs-gpt_both0.bin
           ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-squashfs-boot.img
           ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-squashfs-system.img
           ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s.manifest
-          ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-flash.sh
-          ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-firmware.zip
