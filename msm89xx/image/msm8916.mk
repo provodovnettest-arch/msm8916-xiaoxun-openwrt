@@ -19,13 +19,12 @@ endef
 
 define Device/msm8916
   SOC := msm8916
-  CMDLINE := "earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait"
+  CMDLINE := "earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p23 rootfstype=squashfs rootwait"
   FEATURES := squashfs
   IMAGE/system.img := append-rootfs | append-metadata | sparse-img
-  ARTIFACTS := squashfs-gpt_both0.bin flash.sh firmware.zip
-  ARTIFACT/squashfs-gpt_both0.bin := generate-squashfs-gpt
-  ARTIFACT/flash.sh := install-flasher
-  ARTIFACT/firmware.zip := generate-firmware
+  # M9S-E uses its factory GPT; never generate or flash a replacement GPT.
+  # Boot/system images are build outputs only pending device-specific validation.
+  ARTIFACTS :=
 endef
 
 define Device/yiming-uz801v3
