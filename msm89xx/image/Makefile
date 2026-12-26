@@ -13,6 +13,8 @@ define Build/aboot-img
 	mkbootimg \
 		--kernel $@ \
 		--ramdisk /dev/null \
+		--base 0x80000000 \
+		--kernel_offset 0x00008000 \
 		--cmdline $(CMDLINE) \
 		-o $@.new
 	mv $@.new $@
