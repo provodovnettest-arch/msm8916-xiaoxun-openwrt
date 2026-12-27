@@ -67,6 +67,10 @@ define Device/generic-m9s
   DEVICE_VENDOR := Generic
   DEVICE_MODEL := M9S
   FILESYSTEMS := squashfs
+  # The M9S bootloader expects QCDT in the legacy Android boot image,
+  # not a raw DTB appended to the compressed kernel.
+  KERNEL = kernel-bin | gzip
+  IMAGE/boot.img := append-kernel | aboot-img | m9s-qcdt | append-metadata
   DEVICE_PACKAGES := configs-mifi wpad-basic-wolfssl rmtfs uci-usb-gadget \
                      block-mount f2fs-tools prepare-rootfs-data \
                      msm-firmware-dumper
