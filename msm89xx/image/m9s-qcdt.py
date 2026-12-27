@@ -8,6 +8,8 @@ import tempfile
 from pathlib import Path
 
 PAGE_SIZE = 2048
+# Factory QCDT places its first FDT at +0x1000, even with six MSM8916 records.
+QCDT_DATA_ALIGNMENT = 4096
 QCDT_HEADER = struct.Struct("<4sII")
 QCDT_RECORD = struct.Struct("<10I")
 QCDT_MAGIC = b"QCDT"
@@ -44,7 +46,7 @@ def build_qcdt(dtb_dir):
     records = []
     table_start = align(
         QCDT_HEADER.size + len(MSM8916_MATCHES) * QCDT_RECORD.size,
-        PAGE_SIZE,
+        QCDT_DATA_ALIGNMENT,
     )
     offset = table_start
 
