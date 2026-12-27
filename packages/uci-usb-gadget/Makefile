@@ -62,6 +62,10 @@ define Package/$(PKG_NAME)/install
 	# Install UCI config
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/usbgadget.config $(1)/etc/config/usbgadget
+
+	# Enable USB RNDIS/ACM gadget automatically for M9S boot diagnostics.
+	$(INSTALL_DIR) $(1)/etc/rc.d
+	$(LN) ../init.d/usb-gadget $(1)/etc/rc.d/S99usb-gadget
 endef
 
 define Package/$(PKG_NAME)/postinst
