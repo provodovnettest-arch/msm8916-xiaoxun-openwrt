@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Build a legacy Qualcomm QCDT v3 table and attach it to an Android boot image.
-
-The M9S factory boot image contains these MSM8916 (platform 0xce) match
-records. Each record is retained, but points to the M9S DTB so that the
-bootloader can select the entry matching its board/subtype identifiers.
-"""
+"""Build a legacy Qualcomm QCDT v3 table from the six factory M9S DTBs."""
 import argparse
 import os
 import struct
 import tempfile
+from pathlib import Path
 
 PAGE_SIZE = 2048
 QCDT_HEADER = struct.Struct("<4sII")
@@ -17,7 +13,7 @@ QCDT_RECORD = struct.Struct("<10I")
 QCDT_MAGIC = b"QCDT"
 QCDT_VERSION = 3
 
-# Exact MSM8916 platform-0xce records found in the factory QCDT:
+# Exact MSM8916 platform-0xce records, in the same order as factory-ce-0..5.dtb.
 # platform, variant, subtype, soc_rev, pmic0..pmic3.
 MSM8916_MATCHES = (
     (0xCE, 0x01, 0x000, 0, 0, 0, 0, 0),
@@ -33,29 +29,36 @@ def align(value, boundary):
     return (value + boundary - 1) // boundary * boundary
 
 
-def build_qcdt(dtb):
-    if len(dtb) < 40 or dtb[:4] != b"\xd0\x0d\xfe\xed":
-        raise ValueError("input is not a valid flattened device tree")
-    total_size = struct.unpack_from(">I", dtb, 4)[0]
-    if total_size < 40 or total_size > len(dtb):
-        raise ValueError("invalid FDT totalsize")
-    dtb = dtb[:total_size]
+def read_fdt(path):
+    data = Path(path).read_bytes()
+    if len(data) < 40 or data[:4] != b"\xd0\x0d\xfe\xed":
+        raise ValueError(f"{path}: input is not a valid flattened device tree")
+    total_size = struct.unpack_from(">I", data, 4)[0]
+    if total_size < 40 or total_size > len(data):
+        raise ValueError(f"{path}: invalid FDT totalsize")
+    return data[:total_size]
 
-    table_start = align(QCDT_HEADER.size + len(MSM8916_MATCHES) *
-                        QCDT_RECORD.size, PAGE_SIZE)
+
+def build_qcdt(dtb_dir):
     payload = bytearray()
     records = []
+    table_start = align(
+        QCDT_HEADER.size + len(MSM8916_MATCHES) * QCDT_RECORD.size,
+        PAGE_SIZE,
+    )
     offset = table_start
-    padded_dtb_size = align(len(dtb), PAGE_SIZE)
-    padded_dtb = dtb + bytes(padded_dtb_size - len(dtb))
 
-    for match in MSM8916_MATCHES:
-        records.append((*match, offset, padded_dtb_size))
-        payload.extend(padded_dtb)
-        offset += padded_dtb_size
+    for index, match in enumerate(MSM8916_MATCHES):
+        path = Path(dtb_dir) / f"factory-ce-{index}.dtb"
+        dtb = read_fdt(path)
+        padded_size = align(len(dtb), PAGE_SIZE)
+        payload.extend(dtb)
+        payload.extend(bytes(padded_size - len(dtb)))
+        records.append((*match, offset, padded_size))
+        print(f"DTB {path.name}: {len(dtb)} bytes, QCDT offset 0x{offset:x}")
+        offset += padded_size
 
-    table = bytearray(QCDT_HEADER.pack(QCDT_MAGIC, QCDT_VERSION,
-                                       len(records)))
+    table = bytearray(QCDT_HEADER.pack(QCDT_MAGIC, QCDT_VERSION, len(records)))
     for record in records:
         table.extend(QCDT_RECORD.pack(*record))
     table.extend(bytes(table_start - len(table)))
@@ -63,11 +66,8 @@ def build_qcdt(dtb):
     return bytes(table)
 
 
-def append_qcdt(boot_path, dtb_path):
-    with open(dtb_path, "rb") as f:
-        dtb = f.read()
-    qcdt = build_qcdt(dtb)
-
+def append_qcdt(boot_path, dtb_dir):
+    qcdt = build_qcdt(dtb_dir)
     with open(boot_path, "rb") as f:
         boot = bytearray(f.read())
 
@@ -112,17 +112,22 @@ def append_qcdt(boot_path, dtb_path):
             os.unlink(temp_path)
 
     print(
-        f"QCDT v{QCDT_VERSION}: {len(MSM8916_MATCHES)} MSM8916 match records, "
+        f"QCDT v{QCDT_VERSION}: {len(records_for_log())} factory DTBs, "
         f"{len(qcdt)} bytes; appended at 0x{dt_offset:x}"
     )
+
+
+def records_for_log():
+    return MSM8916_MATCHES
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--boot", required=True)
-    parser.add_argument("--dtb", required=True)
+    parser.add_argument("--dtb-dir", required=True,
+                        help="directory containing factory-ce-0.dtb through factory-ce-5.dtb")
     args = parser.parse_args()
-    append_qcdt(args.boot, args.dtb)
+    append_qcdt(args.boot, args.dtb_dir)
 
 
 if __name__ == "__main__":
