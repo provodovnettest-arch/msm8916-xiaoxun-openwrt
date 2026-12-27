@@ -25,12 +25,12 @@ define Build/sparse-img
 	mv $@.new $@
 endef
 
-# Add the legacy Qualcomm QCDT v3 table to the Android boot image.
-# The script validates the legacy header and the M9S kernel load address.
+# Add all six factory M9S DTBs to the legacy Qualcomm QCDT v3 table.
+# Each board/subtype match record points to its corresponding factory DTB.
 define Build/m9s-qcdt
 	python3 $(TOPDIR)/target/linux/msm89xx/image/m9s-qcdt.py \
 		--boot $@ \
-		--dtb $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb
+		--dtb-dir $(TOPDIR)/target/linux/msm89xx/image
 endef
 
 ### Devices ###
