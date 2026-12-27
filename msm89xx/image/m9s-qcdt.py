@@ -112,13 +112,10 @@ def append_qcdt(boot_path, dtb_dir):
             os.unlink(temp_path)
 
     print(
-        f"QCDT v{QCDT_VERSION}: {len(records_for_log())} factory DTBs, "
+        f"QCDT v{QCDT_VERSION}: {len(MSM8916_MATCHES)} factory DTBs, "
         f"{len(qcdt)} bytes; appended at 0x{dt_offset:x}"
     )
 
-
-def records_for_log():
-    return MSM8916_MATCHES
 
 
 def main():
