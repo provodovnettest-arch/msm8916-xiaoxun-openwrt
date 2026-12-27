@@ -253,9 +253,28 @@ jobs:
             make -j1 V=s
           fi
         fi
+        INITRAMFS_KERNEL="bin/targets/msm89xx/msm8916/openwrt-msm89xx-msm8916-generic-m9s-initramfs-kernel.bin"
+        INITRAMFS_BOOT="bin/targets/msm89xx/msm8916/openwrt-msm89xx-msm8916-generic-m9s-initramfs-boot.img"
+        test -s "$INITRAMFS_KERNEL" || {
+          echo "ERROR: M9S initramfs kernel was not generated: $INITRAMFS_KERNEL"
+          find bin/targets/msm89xx/msm8916 -maxdepth 1 -type f -print
+          exit 1
+        }
+        mkbootimg \
+          --kernel "$INITRAMFS_KERNEL" \
+          --ramdisk /dev/null \
+          --base 0x80000000 \
+          --kernel_offset 0x00008000 \
+          --cmdline "earlycon console=ttyMSM0,115200 rdinit=/init" \
+          -o "$INITRAMFS_BOOT"
+        python3 target/linux/msm89xx/image/m9s-qcdt.py \
+          --boot "$INITRAMFS_BOOT" \
+          --dtb-dir target/linux/msm89xx/image
+
         for required in \
           'openwrt-msm89xx-msm8916-generic-m9s-squashfs-boot.img' \
           'openwrt-msm89xx-msm8916-generic-m9s-squashfs-system.img' \
+          'openwrt-msm89xx-msm8916-generic-m9s-initramfs-boot.img' \
           'openwrt-msm89xx-msm8916-generic-m9s.manifest'; do
           test -s "bin/targets/msm89xx/msm8916/$required" || {
             echo "ERROR: M9S artifact missing: $required"
@@ -286,4 +305,5 @@ jobs:
         path: |
           ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-squashfs-boot.img
           ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-squashfs-system.img
+          ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s-initramfs-boot.img
           ${{ env.FIRMWARE }}/openwrt-msm89xx-msm8916-generic-m9s.manifest
