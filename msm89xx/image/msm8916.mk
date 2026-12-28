@@ -72,6 +72,7 @@ define Device/generic-m9s
   KERNEL = kernel-bin | gzip
   IMAGE/boot.img := append-kernel | aboot-img | m9s-qcdt | append-metadata
   DEVICE_PACKAGES := configs-mifi wpad-basic-wolfssl rmtfs uci-usb-gadget \
+                     kmod-wcn36xx kmod-qcom-rproc-wcnss \
                      block-mount f2fs-tools prepare-rootfs-data \
                      msm-firmware-dumper
 endef
