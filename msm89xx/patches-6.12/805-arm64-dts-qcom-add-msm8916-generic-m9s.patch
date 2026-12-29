@@ -135,7 +135,9 @@
 
 --- a/arch/arm64/boot/dts/qcom/Makefile
 +++ b/arch/arm64/boot/dts/qcom/Makefile
-@@
+@@ -39,4 +39,5 @@
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-motorola-surnia.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-mtp.dtb
 +dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-generic-m9s.dtb
- dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-yiming-uz801v3.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsung-a3u-eur.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsung-a5u-eur.dtb
