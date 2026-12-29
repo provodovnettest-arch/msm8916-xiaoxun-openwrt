@@ -1,6 +1,8 @@
 #!/bin/sh /etc/rc.common
 
-START=95
+# Run before rmtfs/WCNSS userspace startup. The source partitions are
+# discovered by GPT PARTNAME and are mounted read-only.
+START=05
 STOP=10
 
 NAME=msm-firmware-dumper
@@ -8,31 +10,12 @@ PROG="/usr/bin/msm-firmware-dumper"
 FLAG="/lib/firmware/DUMPED"
 
 start() {
-	local timeout=30
-	while [ $timeout -gt 0 ]; do
-		if mount | grep -q "overlayfs:/overlay"; then
-			logger -t "$NAME" "Overlay mounted, proceeding"
-			break
-		fi
-		sleep 1
-		timeout=$((timeout - 1))
-	done
-	
-	if [ $timeout -eq 0 ]; then
-		logger -t "$NAME" "ERROR: Overlay not mounted after ${timeout}s"
-		return 1
-	fi
-
-    [ -f "$FLAG" ] && return 0
-	
-	logger -t "$NAME" "Starting firmware dump"
-	
-	if FLAG="$FLAG" $PROG; then
-		logger -t "$NAME" "Firmware dump successful, rebooting"
-		sleep 1
-		reboot
+	[ -f "$FLAG" ] && return 0
+	logger -t "$NAME" "Starting read-only firmware extraction"
+	if FLAG="$FLAG" "$PROG"; then
+		logger -t "$NAME" "Firmware extraction completed"
 	else
-		logger -t "$NAME" "Firmware dump FAILED"
+		logger -t "$NAME" "Firmware not ready; will retry on next boot"
 		return 1
 	fi
 }

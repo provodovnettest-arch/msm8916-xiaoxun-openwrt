@@ -1,73 +1,82 @@
 #!/bin/sh
-# One-shot Qualcomm firmware dumper: mount partitions read-only,
-# copy relevant blobs into /lib/firmware, set a marker to avoid
-# re-running, and trigger a reboot. Accepts optional 'MCFG_PATH'
-# env var to override the MCFG relative path within modem/persist.
+# Read-only extraction of stock Qualcomm firmware from GPT partitions.
+# Never writes to modem, persist, modemst, fsg, fsc, or other factory data.
 
-set -e
+set -eu
+
 DEFAULT_FLAG="/lib/firmware/DUMPED"
-DEFAULT_MCFG_PATH="image/modem_pr/mcfg/configs/mcfg_sw/generic/common/row/gen_3gpp"
-
 MARKER="${FLAG:-$DEFAULT_FLAG}"
 [ -f "$MARKER" ] && exit 0
 
 log() { logger -t msm-fw-dumper "$*"; }
 
-MNT="/tmp/mnt/msmfw"
 FW="/lib/firmware"
-MCFG_REL="${MCFG_PATH:-$DEFAULT_MCFG_PATH}"
+MNT="/tmp/msm-fw-dump"
+MODEM="$MNT/modem"
+PERSIST="$MNT/persist"
+MODEM_DEV=""
+PERSIST_DEV=""
 
-log "start (marker not present)"
-
-# Prepare mount points and target
-mkdir -p "$MNT/modem" "$MNT/persist" "$FW/wlan/prima"
-
-# Mount partitions read-only (adjust device nodes if needed)
-mount -t vfat -o ro,nosuid,nodev,noexec,iocharset=iso8859-1,codepage=437 /dev/mmcblk0p3 "$MNT/modem" 2>/dev/null || log "WARN: modem mount failed"
-mount -t ext4 -o ro,nosuid,nodev,noexec /dev/mmcblk0p6 "$MNT/persist" 2>/dev/null || log "WARN: persist mount failed"
-
-# Copy if exists!
-copy_if() {
-  src="$1"; dst="$2"
-  if [ -f "$src" ]; then
-    cp -af "$src" "$dst" && log "copied $(basename "$src")" || return $?
-  fi
-  return 0
+find_partition() {
+	name="$1"
+	for p in /dev/block/platform/*/by-name/"$name" /dev/disk/by-partlabel/"$name"; do
+		[ -b "$p" ] && { echo "$p"; return 0; }
+	done
+	for u in /sys/class/block/mmcblk*p*/uevent; do
+		[ -r "$u" ] || continue
+		if grep -qx "PARTNAME=$name" "$u"; then
+			b="${u%/uevent}"
+			b="${b##*/}"
+			[ -b "/dev/$b" ] && { echo "/dev/$b"; return 0; }
+		fi
+	done
+	return 1
 }
 
-# Modem/Wi-Fi core blobs (MDT + fragments + MBA if present)
-for p in "$MNT/modem"/image/wcnss.mdt "$MNT/modem"/image/wcnss.b* \
-         "$MNT/modem"/image/modem.mdt "$MNT/modem"/image/modem.b* \
-         "$MNT/modem"/image/mba.mbn
-do
-  [ -f "$p" ] && cp -af "$p" "$FW/"
+cleanup() {
+	umount "$MODEM" 2>/dev/null || true
+	umount "$PERSIST" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+mkdir -p "$MODEM" "$PERSIST" "$FW/wlan/prima"
+
+MODEM_DEV="$(find_partition modem || true)"
+PERSIST_DEV="$(find_partition persist || true)"
+[ -n "$MODEM_DEV" ] || { log "GPT partition PARTNAME=modem not found"; exit 1; }
+[ -n "$PERSIST_DEV" ] || { log "GPT partition PARTNAME=persist not found"; exit 1; }
+
+mount -t vfat -o ro,nosuid,nodev,noexec "$MODEM_DEV" "$MODEM" ||
+	{ log "Cannot mount modem partition read-only"; exit 1; }
+mount -t ext4 -o ro,nosuid,nodev,noexec "$PERSIST_DEV" "$PERSIST" ||
+	{ log "Cannot mount persist partition read-only"; exit 1; }
+
+# Copy WCNSS remoteproc firmware and all numbered firmware segments.
+found_mdt=0
+for p in "$MODEM"/image/wcnss.mdt "$MODEM"/image/wcnss.b*; do
+	[ -f "$p" ] || continue
+	cp -f "$p" "$FW/"
+	[ "${p##*/}" = "wcnss.mdt" ] && found_mdt=1
 done
 
-# Wi‑Fi NV/configs required by wcn36xx (place under wlan/prima)
-copy_if "$MNT/persist/WCNSS_qcom_wlan_nv.bin" "$FW/wlan/prima/WCNSS_qcom_wlan_nv.bin"
-copy_if "$MNT/modem/image/wlan/prima/WCNSS_qcom_wlan_nv.bin" "$FW/wlan/prima/WCNSS_qcom_wlan_nv.bin"
-copy_if "$MNT/modem/image/wlan/prima/WCNSS_cfg.dat" "$FW/wlan/prima/WCNSS_cfg.dat"
-copy_if "$MNT/modem/image/wlan/prima/WCNSS_qcom_cfg.ini" "$FW/wlan/prima/WCNSS_qcom_cfg.ini"
+# NV/calibration file is copied, never modified at its source.
+nv=""
+for p in "$PERSIST"/WCNSS_qcom_wlan_nv.bin \
+	 "$PERSIST"/wlan/prima/WCNSS_qcom_wlan_nv.bin \
+	 "$MODEM"/image/wlan/prima/WCNSS_qcom_wlan_nv.bin; do
+	[ -f "$p" ] && { nv="$p"; break; }
+done
+[ -n "$nv" ] || { log "WCNSS_qcom_wlan_nv.bin not found in modem/persist"; exit 1; }
+cp -f "$nv" "$FW/wlan/prima/WCNSS_qcom_wlan_nv.bin"
 
-# MCFG handling:
-if [ -f "$MNT/modem/$MCFG_REL/mcfg_sw.mbn" ]; then
-  cp -af "$MNT/modem/$MCFG_REL/mcfg_sw.mbn" "$FW/MCFG_SW.MBN" && log "MCFG from modem:$MCFG_REL"
-else
-  log "WARN: MCFG 'MCFG_PATH=$MCFG_REL' not found in modem"
-fi
+for p in "$MODEM"/image/wlan/prima/WCNSS_cfg.dat \
+	 "$MODEM"/image/wlan/prima/WCNSS_qcom_cfg.ini; do
+	[ -f "$p" ] && cp -f "$p" "$FW/wlan/prima/"
+done
 
-# Honoring any user copied MCFG to /lib/firmware
-[ -f "$FW/mcfg_sw.mbn" ] && ln -sf "$FW/mcfg_sw.mbn" "$FW/MCFG_SW.MBN" 2>/dev/null || true
+[ "$found_mdt" = "1" ] || { log "wcnss.mdt not found in modem partition"; exit 1; }
 
 sync
-
-# Unmount and cleanup
-umount "$MNT/modem" 2>/dev/null || true
-umount "$MNT/persist" 2>/dev/null || true
-rmdir "$MNT/persist" "$MNT/modem" 2>/dev/null || true
-
-# Set marker and reboot once
 touch "$MARKER"
-log "Dumped!"
-
+log "WCNSS firmware and NV copied from read-only factory partitions"
 exit 0
