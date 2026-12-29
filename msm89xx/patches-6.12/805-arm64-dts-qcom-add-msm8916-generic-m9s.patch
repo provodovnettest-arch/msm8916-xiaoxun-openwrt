@@ -132,3 +132,10 @@
 +		};
 +	};
 +};
+
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-mtp.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-generic-m9s.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-yiming-uz801v3.dtb

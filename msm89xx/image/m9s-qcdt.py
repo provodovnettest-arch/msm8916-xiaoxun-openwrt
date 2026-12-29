@@ -41,7 +41,7 @@ def read_fdt(path):
     return data[:total_size]
 
 
-def build_qcdt(dtb_dir):
+def build_qcdt(dtb_dir, m9s_dtb=None):
     payload = bytearray()
     records = []
     table_start = align(
@@ -51,7 +51,7 @@ def build_qcdt(dtb_dir):
     offset = table_start
 
     for index, match in enumerate(MSM8916_MATCHES):
-        path = Path(dtb_dir) / f"factory-ce-{index}.dtb"
+        path = Path(m9s_dtb) if m9s_dtb else Path(dtb_dir) / f"factory-ce-{index}.dtb"
         dtb = read_fdt(path)
         padded_size = align(len(dtb), PAGE_SIZE)
         payload.extend(dtb)
@@ -68,8 +68,8 @@ def build_qcdt(dtb_dir):
     return bytes(table)
 
 
-def append_qcdt(boot_path, dtb_dir):
-    qcdt = build_qcdt(dtb_dir)
+def append_qcdt(boot_path, dtb_dir, m9s_dtb=None):
+    qcdt = build_qcdt(dtb_dir, m9s_dtb)
     with open(boot_path, "rb") as f:
         boot = bytearray(f.read())
 
@@ -125,8 +125,9 @@ def main():
     parser.add_argument("--boot", required=True)
     parser.add_argument("--dtb-dir", required=True,
                         help="directory containing factory-ce-0.dtb through factory-ce-5.dtb")
+    parser.add_argument("--m9s-dtb", help="compiled mainline M9S DTB for all six QCDT match records")
     args = parser.parse_args()
-    append_qcdt(args.boot, args.dtb_dir)
+    append_qcdt(args.boot, args.dtb_dir, args.m9s_dtb)
 
 
 if __name__ == "__main__":

@@ -268,9 +268,15 @@ jobs:
           --kernel_offset 0x00008000 \
           --cmdline "earlycon console=ttyMSM0,115200 rdinit=/init" \
           -o "$INITRAMFS_BOOT"
+        M9S_DTB="$(find build_dir -type f -path '*/arch/arm64/boot/dts/qcom/msm8916-generic-m9s.dtb' -print -quit)"
+        test -s "$M9S_DTB" || {
+          echo "ERROR: mainline M9S DTB was not built; refusing to package factory legacy DTBs."
+          exit 1
+        }
         python3 target/linux/msm89xx/image/m9s-qcdt.py \
           --boot "$INITRAMFS_BOOT" \
-          --dtb-dir target/linux/msm89xx/image
+          --dtb-dir target/linux/msm89xx/image \
+          --m9s-dtb "$M9S_DTB"
 
         for required in \
           'openwrt-msm89xx-msm8916-generic-m9s-squashfs-boot.img' \
