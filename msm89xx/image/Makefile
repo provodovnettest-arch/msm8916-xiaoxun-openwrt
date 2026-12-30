@@ -30,7 +30,7 @@ endef
 define Build/m9s-qcdt
 	python3 $(TOPDIR)/target/linux/msm89xx/image/m9s-qcdt.py \
 		--boot $@ \
-		--dtb-dir $(TOPDIR)/target/linux/msm89xx/image \\
+		--dtb-dir $(TOPDIR)/target/linux/msm89xx/image \
 		--m9s-dtb $(LINUX_DIR)/arch/arm64/boot/dts/qcom/msm8916-generic-m9s.dtb
 endef
 
