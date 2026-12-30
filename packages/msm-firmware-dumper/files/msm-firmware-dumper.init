@@ -9,11 +9,31 @@ NAME=msm-firmware-dumper
 PROG="/usr/bin/msm-firmware-dumper"
 FLAG="/lib/firmware/DUMPED"
 
+# WCNSS may probe before its firmware is copied: start it again, then set up Wi-Fi.
+start_wifi() {
+	n=0
+	while [ $n -lt 60 ]; do
+		for r in /sys/class/remoteproc/remoteproc*; do
+			grep -q wcnss "$r/firmware" 2>/dev/null || continue
+			[ "$(cat "$r/state")" = "offline" ] && echo start > "$r/state"
+		done
+		[ -n "$(ls /sys/class/ieee80211 2>/dev/null)" ] && break
+		sleep 2
+		n=$((n + 2))
+	done
+	wifi config
+	uci -q set wireless.@wifi-device[0].disabled='0'
+	uci -q set wireless.@wifi-iface[0].disabled='0'
+	uci commit wireless
+	wifi up
+}
+
 start() {
-	[ -f "$FLAG" ] && return 0
+	[ -f "$FLAG" ] && { start_wifi & return 0; }
 	logger -t "$NAME" "Starting read-only firmware extraction"
 	if FLAG="$FLAG" "$PROG"; then
 		logger -t "$NAME" "Firmware extraction completed"
+		start_wifi &
 	else
 		logger -t "$NAME" "Firmware not ready; will retry on next boot"
 		return 1

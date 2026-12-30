@@ -59,6 +59,11 @@ for p in "$MODEM"/image/wcnss.mdt "$MODEM"/image/wcnss.b*; do
 	[ "${p##*/}" = "wcnss.mdt" ] && found_mdt=1
 done
 
+# Modem firmware, required for LTE.
+for p in "$MODEM"/image/mba.mbn "$MODEM"/image/modem.mdt "$MODEM"/image/modem.b*; do
+	[ -f "$p" ] && cp -f "$p" "$FW/"
+done
+
 # NV/calibration file is copied, never modified at its source.
 nv=""
 for p in "$PERSIST"/WCNSS_qcom_wlan_nv.bin \

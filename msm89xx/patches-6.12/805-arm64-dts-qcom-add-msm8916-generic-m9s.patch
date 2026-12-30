@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-m9s.dts
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,110 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +/dts-v1/;
@@ -34,13 +34,6 @@
 +			<3336000 1>, <3000000 0>;
 +	};
 +
-+	usb_id: usb-id {
-+		compatible = "linux,extcon-usb-gpio";
-+		id-gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
-+		pinctrl-names = "default";
-+		pinctrl-0 = <&usb_id_default>;
-+	};
-+
 +	leds-extra {
 +		compatible = "gpio-leds";
 +
@@ -63,14 +56,6 @@
 +			default-state = "on";
 +		};
 +	};
-+};
-+
-+&usb {
-+	extcon = <&usb_id>, <&usb_id>;
-+};
-+
-+&usb_hs_phy {
-+	extcon = <&usb_id>;
 +};
 +
 +&button_restart {
@@ -109,12 +94,6 @@
 +};
 +
 +&tlmm {
-+	usb_id_default: usb-id-default-state {
-+		pins = "gpio110";
-+		function = "gpio";
-+		drive-strength = <8>;
-+		bias-pull-up;
-+	};
 +};
 +
 +&button_default {

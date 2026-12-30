@@ -2,7 +2,14 @@
 # /lib/preinit/79-format-rootfs-data
 # Automatically format rootfs_data partition if empty
 
-ROOTFS_DATA="/dev/mmcblk0p15"
+# Only a partition actually named rootfs_data may be formatted.
+ROOTFS_DATA=""
+for u in /sys/class/block/mmcblk*p*/uevent; do
+	if grep -qx "PARTNAME=rootfs_data" "$u" 2>/dev/null; then
+		d="${u%/uevent}"
+		ROOTFS_DATA="/dev/${d##*/}"
+	fi
+done
 
 has_valid_ext4() {
 	# Check for ext4 magic number (0xEF53) at offset 0x438
