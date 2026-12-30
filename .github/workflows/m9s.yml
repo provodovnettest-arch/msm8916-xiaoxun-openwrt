@@ -1,6 +1,6 @@
 # Rebuild trigger: include CONFIG_QCOM_WCNSS_PIL=y from msm89xx/config-6.12
 
-name: OpenWrt Builder (M9S)
+name: OpenWrt Builder (M9S) # trigger after QCDT recipe correction
 on:
   push:
     paths:
