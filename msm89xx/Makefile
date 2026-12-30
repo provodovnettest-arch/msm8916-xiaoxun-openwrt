@@ -22,6 +22,6 @@ DEFAULT_PACKAGES += kmod-wcn36xx kmod-qcom-rproc-wcnss
 DEFAULT_PACKAGES += kmod-rpmsg-wwan-ctrl kmod-bam-dmux kmod-qcom-rproc-modem
 DEFAULT_PACKAGES += rmtfs
 
-KERNELNAME:=Image
+KERNELNAME:=Image dtbs
 
 $(eval $(call BuildTarget))
