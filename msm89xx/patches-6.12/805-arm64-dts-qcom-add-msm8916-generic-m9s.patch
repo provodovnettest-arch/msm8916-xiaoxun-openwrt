@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-m9s.dts
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,116 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +/dts-v1/;
@@ -110,6 +110,12 @@
 +			status = "disabled";
 +		};
 +	};
++};
++
++/* Always act as a USB device so the PC can see the router. */
++&usb {
++	dr_mode = "peripheral";
++	/delete-property/ usb-role-switch;
 +};
 
 --- a/arch/arm64/boot/dts/qcom/Makefile
