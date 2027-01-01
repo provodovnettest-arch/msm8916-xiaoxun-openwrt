@@ -231,7 +231,7 @@ jobs:
       run: |
         [ -f diffconfig_m9s ] && mv diffconfig_m9s openwrt/.config
         # Tools needed for modem diagnostics and the VPN clients
-        printf '%s\n' CONFIG_PACKAGE_qmi-utils=y CONFIG_PACKAGE_ip-full=y CONFIG_PACKAGE_ca-bundle=y >> openwrt/.config
+        printf '%s\n' CONFIG_PACKAGE_qmi-utils=y CONFIG_PACKAGE_ca-bundle=y >> openwrt/.config
 
     - name: Download package
       id: package
