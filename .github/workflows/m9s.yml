@@ -206,9 +206,32 @@ jobs:
         ./scripts/feeds update -a
         ./scripts/feeds install -a
 
+    - name: "Patch ModemManager: skip preferred networks query"
+      run: |
+        set -e
+        python3 - <<'PY'
+        from pathlib import Path
+        path = Path("openwrt/feeds/packages/net/modemmanager/Makefile")
+        text = path.read_text()
+        anchor = "$(eval $(call BuildPackage,modemmanager"
+        if anchor not in text:
+            raise SystemExit("ERROR: modemmanager Makefile changed; stopping.")
+        src = "$(PKG_BUILD_DIR)/src/mm-sim-qmi.c"
+        hook = (
+            "define Build/M9sNoPreferredNetworks\n"
+            "\tgrep -q 'base_sim_class->load_preferred_networks' " + src + "\n"
+            "\t$(SED) '/base_sim_class->load_preferred_networks/d' " + src + "\n"
+            "endef\n"
+            "Hooks/Prepare/Post += Build/M9sNoPreferredNetworks\n\n"
+        )
+        path.write_text(text.replace(anchor, hook + anchor, 1))
+        PY
+
     - name: "Load diffconfig"
       run: |
         [ -f diffconfig_m9s ] && mv diffconfig_m9s openwrt/.config
+        # Tools needed for modem diagnostics and the VPN clients
+        printf '%s\n' CONFIG_PACKAGE_qmi-utils=y CONFIG_PACKAGE_ip-full=y CONFIG_PACKAGE_ca-bundle=y >> openwrt/.config
 
     - name: Download package
       id: package
@@ -288,6 +311,12 @@ jobs:
             exit 1
           }
         done
+        MM_SRC="$(find build_dir -type f -name mm-sim-qmi.c -print -quit)"
+        test -s "$MM_SRC"
+        if grep -q 'base_sim_class->load_preferred_networks' "$MM_SRC"; then
+          echo "ERROR: ModemManager patch was not applied."
+          exit 1
+        fi
         echo "status=success" >> $GITHUB_OUTPUT
         echo "DEVICE_NAME=m9s" >> $GITHUB_ENV
         echo "FILE_DATE=$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
