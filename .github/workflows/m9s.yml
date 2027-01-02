@@ -336,6 +336,29 @@ jobs:
         	/etc/init.d/csqtt restart
         fi
 
+        # A client that passed authorization proves that the Wi-Fi settings work
+        wifi_client() {
+        	for o in $(ubus list 'hostapd.*' 2>/dev/null); do
+        		ubus call "$o" get_clients 2>/dev/null | grep -q '"authorized": true' && return 0
+        	done
+        	return 1
+        }
+
+        state_sum() {
+        	( cd / && cat etc/config/csqtt etc/config/firewall etc/config/network etc/config/wireless \
+        		etc/config/dhcp etc/config/system etc/shadow etc/dropbear/* 2>/dev/null ) | md5sum
+        }
+
+        awg_works() {
+        	[ -d /sys/class/net/awg0 ] || return 1
+        	ping -c 1 -W 3 -I awg0 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 3 -I awg0 8.8.8.8 >/dev/null 2>&1
+        }
+
+        saved=""
+        m9s_part >/dev/null && dd if="$(m9s_part)" bs=512 count=1 2>/dev/null | grep -q '^M9S1 ' && saved=$(state_sum)
+        pending=""
+        stable=0
+        awg=0
         timed=0
         n=0
         while true; do
@@ -345,10 +368,30 @@ jobs:
         		[ -x /etc/init.d/csqtt ] && /etc/init.d/csqtt restart
         	fi
         	ip rule show | grep -q 'iif br-lan lookup 100' || ip rule add iif br-lan lookup 100 priority 1000
-        	# LAN traffic goes to CSQTT; if it is not running, to AmneziaWG interface awg0
-        	for dev in csqtt0 awg0; do
-        		[ -d /sys/class/net/$dev ] && ip route replace default dev $dev table 100 2>/dev/null && break
-        	done
+        	# AmneziaWG (direct, faster) has priority while it answers, otherwise CSQTT
+        	if [ $((n % 6)) = 0 ]; then
+        		if awg_works; then awg=1; else awg=0; fi
+        	fi
+        	if [ "$awg" = 1 ]; then
+        		ip route replace default dev awg0 table 100 2>/dev/null
+        	elif [ -d /sys/class/net/csqtt0 ]; then
+        		ip route replace default dev csqtt0 table 100 2>/dev/null
+        	else
+        		ip route del default table 100 2>/dev/null
+        	fi
+        	# save changed settings once they have been stable for a minute
+        	cur=$(state_sum)
+        	if [ "$cur" != "$saved" ]; then
+        		if [ "$cur" != "$pending" ]; then
+        			pending=$cur
+        			stable=0
+        		else
+        			stable=$((stable + 1))
+        		fi
+        		if [ "$stable" -ge 12 ] && wifi_client; then
+        			m9s-save >/dev/null && saved=$cur && log "settings saved"
+        		fi
+        	fi
         	n=$((n + 1))
         	sleep 5
         done
