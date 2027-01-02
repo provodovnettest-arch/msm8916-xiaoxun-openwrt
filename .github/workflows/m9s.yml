@@ -232,6 +232,177 @@ jobs:
         [ -f diffconfig_m9s ] && mv diffconfig_m9s openwrt/.config
         # Tools needed for modem diagnostics and the VPN clients
         printf '%s\n' CONFIG_PACKAGE_qmi-utils=y CONFIG_PACKAGE_ca-bundle=y >> openwrt/.config
+        printf '%s\n' CONFIG_PACKAGE_coreutils=y CONFIG_PACKAGE_coreutils-timeout=y CONFIG_PACKAGE_ucode-mod-socket=y CONFIG_PACKAGE_kmod-amneziawg=y CONFIG_PACKAGE_amneziawg-tools=y CONFIG_PACKAGE_luci-proto-amneziawg=y >> openwrt/.config
+        # Policy routing (LAN traffic into the VPN tunnel) needs multiple routing tables.
+        # Drop the target override so the generic OpenWrt kernel settings apply.
+        grep -qx '# CONFIG_IP_ADVANCED_ROUTER is not set' openwrt/target/linux/msm89xx/config-6.12
+        sed -i '/^# CONFIG_IP_ADVANCED_ROUTER is not set$/d' openwrt/target/linux/msm89xx/config-6.12
+
+    - name: "Add AmneziaWG 3.1 packages"
+      run: |
+        set -e
+        git clone https://github.com/Slava-Shchipunov/awg-openwrt.git /tmp/awg
+        git -C /tmp/awg checkout -q 7125b719f73e34e45432a6c4fa34f28eec35a05c
+        mkdir -p openwrt/package/awg
+        cp -r /tmp/awg/kmod-amneziawg /tmp/awg/amneziawg-tools /tmp/awg/luci-proto-amneziawg openwrt/package/awg/
+
+    - name: "Add VPN autostart files"
+      run: |
+        set -e
+        mkdir -p openwrt/files/usr/lib/m9s
+        cat > openwrt/files/usr/lib/m9s/common.sh <<'M9SEOF'
+        # Settings are kept on the unused Android "cache" partition
+        m9s_part() {
+        	f=$(grep -lx 'PARTNAME=cache' /sys/class/block/mmcblk0p*/uevent 2>/dev/null | head -n1)
+        	[ -n "$f" ] || return 1
+        	echo "/dev/$(basename "$(dirname "$f")")"
+        }
+
+        # m9s_restore [file...]
+        m9s_restore() {
+        	p=$(m9s_part) || return 1
+        	set -- "$p" "$@"
+        	hdr=$(dd if="$p" bs=512 count=1 2>/dev/null | head -n1 | tr -d '\0')
+        	case "$hdr" in "M9S1 "*) ;; *) return 1 ;; esac
+        	size=${hdr#M9S1 }
+        	shift
+        	dd if="$p" bs=512 skip=1 count=$(( (size + 511) / 512 )) 2>/dev/null | head -c "$size" | tar xzf - -C / "$@"
+        }
+        M9SEOF
+        mkdir -p openwrt/files/usr/bin
+        cat > openwrt/files/usr/bin/m9s-save <<'M9SEOF'
+        #!/bin/sh
+        . /usr/lib/m9s/common.sh
+        p=$(m9s_part) || { echo "ERROR: cache partition not found"; exit 1; }
+        date -u '+%Y-%m-%d %H:%M:%S' > /etc/m9s-time
+        list=""
+        for f in etc/config/csqtt etc/config/firewall etc/config/network etc/config/wireless \
+        	etc/config/dhcp etc/config/system etc/shadow etc/dropbear etc/m9s-time; do
+        	[ -e "/$f" ] && list="$list $f"
+        done
+        umask 077
+        tar czf /tmp/m9s-save.tgz -C / $list || exit 1
+        size=$(wc -c < /tmp/m9s-save.tgz)
+        echo "M9S1 $size" | dd of="$p" bs=512 count=1 conv=sync 2>/dev/null || exit 1
+        dd if=/tmp/m9s-save.tgz of="$p" bs=512 seek=1 2>/dev/null || exit 1
+        rm -f /tmp/m9s-save.tgz
+        sync
+        echo "SAVED: $size bytes to $p"
+        M9SEOF
+        chmod 755 openwrt/files/usr/bin/m9s-save
+        mkdir -p openwrt/files/etc/init.d
+        cat > openwrt/files/etc/init.d/m9s-restore <<'M9SEOF'
+        #!/bin/sh /etc/rc.common
+        START=12
+
+        start() {
+        	. /usr/lib/m9s/common.sh
+        	m9s_restore && logger -t m9s "settings restored"
+        	[ "$(date +%Y)" -lt 2027 ] && [ -s /etc/m9s-time ] && date -u -s "$(cat /etc/m9s-time)" >/dev/null
+        	return 0
+        }
+        M9SEOF
+        chmod 755 openwrt/files/etc/init.d/m9s-restore
+        mkdir -p openwrt/files/usr/bin
+        cat > openwrt/files/usr/bin/m9s-vpnd <<'M9SEOF'
+        #!/bin/sh
+        . /usr/lib/m9s/common.sh
+        log() { logger -t m9s "$*"; }
+
+        modem_time() {
+        	s=$(mmcli -m any --time 2>/dev/null | grep -oE '20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}([+-][0-9]{2})?' | head -n1)
+        	[ -n "$s" ] || return 1
+        	d=$(echo "$s" | cut -c1-10)
+        	t=$(echo "$s" | cut -c12-19)
+        	sign=$(echo "$s" | cut -c20)
+        	hh=$(echo "$s" | cut -c21-22)
+        	case "$sign" in
+        		+) tz="XXX-$hh" ;;
+        		-) tz="XXX+$hh" ;;
+        		*) tz="UTC0" ;;
+        	esac
+        	TZ="$tz" date -s "$d $t" >/dev/null
+        }
+
+        if ! command -v csqtt >/dev/null; then
+        	apk add --no-network --allow-untrusted --force-non-repository /usr/share/m9s/csqtt-core-*.apk >/tmp/m9s-apk.log 2>&1 || log "csqtt install failed, see /tmp/m9s-apk.log"
+        	apk add --no-network --allow-untrusted --force-non-repository /usr/share/m9s/luci-app-csqtt-*.apk >>/tmp/m9s-apk.log 2>&1 || log "csqtt panel install failed"
+        	/etc/init.d/rpcd restart
+        fi
+        # the package install must not replace the saved profile
+        m9s_restore etc/config/csqtt 2>/dev/null
+        if command -v csqtt >/dev/null; then
+        	/etc/init.d/csqtt enable
+        	/etc/init.d/csqtt restart
+        fi
+
+        timed=0
+        n=0
+        while true; do
+        	if [ "$timed" = 0 ] && [ $((n % 6)) = 0 ] && modem_time; then
+        		timed=1
+        		log "clock set from mobile network"
+        		[ -x /etc/init.d/csqtt ] && /etc/init.d/csqtt restart
+        	fi
+        	ip rule show | grep -q 'iif br-lan lookup 100' || ip rule add iif br-lan lookup 100 priority 1000
+        	# LAN traffic goes to CSQTT; if it is not running, to AmneziaWG interface awg0
+        	for dev in csqtt0 awg0; do
+        		[ -d /sys/class/net/$dev ] && ip route replace default dev $dev table 100 2>/dev/null && break
+        	done
+        	n=$((n + 1))
+        	sleep 5
+        done
+        M9SEOF
+        chmod 755 openwrt/files/usr/bin/m9s-vpnd
+        mkdir -p openwrt/files/etc/init.d
+        cat > openwrt/files/etc/init.d/m9s-vpn <<'M9SEOF'
+        #!/bin/sh /etc/rc.common
+        START=96
+        USE_PROCD=1
+
+        start_service() {
+        	procd_open_instance
+        	procd_set_param command /usr/bin/m9s-vpnd
+        	procd_set_param respawn
+        	procd_close_instance
+        }
+        M9SEOF
+        chmod 755 openwrt/files/etc/init.d/m9s-vpn
+        mkdir -p openwrt/files/etc/uci-defaults
+        cat > openwrt/files/etc/uci-defaults/99-m9s-vpn <<'M9SEOF'
+        #!/bin/sh
+        uci -q batch <<'UCI'
+        set firewall.vpn=zone
+        set firewall.vpn.name='vpn'
+        add_list firewall.vpn.device='csqtt0'
+        add_list firewall.vpn.device='awg0'
+        set firewall.vpn.input='REJECT'
+        set firewall.vpn.output='ACCEPT'
+        set firewall.vpn.forward='REJECT'
+        set firewall.vpn.masq='1'
+        set firewall.vpn.mtu_fix='1'
+        set firewall.lanvpn=forwarding
+        set firewall.lanvpn.src='lan'
+        set firewall.lanvpn.dest='vpn'
+        add_list dhcp.lan.dhcp_option='6,8.8.8.8,77.88.8.8'
+        commit firewall
+        commit dhcp
+        UCI
+        exit 0
+        M9SEOF
+        chmod 755 openwrt/files/etc/uci-defaults/99-m9s-vpn
+        # CSQTT packages are shipped inside the image and installed at boot
+        mkdir -p openwrt/files/usr/share/m9s
+        cd openwrt/files/usr/share/m9s
+        base=https://github.com/starkugz/csqtt-openwrt/releases/download/v2.5.3-panel-3.0
+        for f in csqtt-core-2.5.3-openwrt-25.12.5-armsr-armv8-aarch64_generic.apk luci-app-csqtt-3.0-openwrt-25.12.5-all.apk; do
+          curl -fsSL --retry 3 -o "$f" "$base/$f"
+        done
+        cat > /tmp/m9s.sha256 <<'M9SEOF'
+        fbdfb6e269a7cbeb5afb56b97953180c66bf464c08915340eada21209ed9fbb6  csqtt-core-2.5.3-openwrt-25.12.5-armsr-armv8-aarch64_generic.apk
+        69ef5c770f8e08a4cbac82b4d06e2076c47f6fbeaab2faaa5d4d309f026c639c  luci-app-csqtt-3.0-openwrt-25.12.5-all.apk
+        M9SEOF
+        sha256sum -c /tmp/m9s.sha256
 
     - name: Download package
       id: package
@@ -317,6 +488,12 @@ jobs:
           echo "ERROR: ModemManager patch was not applied."
           exit 1
         fi
+        KCFG="$(find build_dir/target-*/linux-msm89xx*/linux-6.12* -maxdepth 1 -name .config -print -quit)"
+        grep -qx 'CONFIG_IP_MULTIPLE_TABLES=y' "$KCFG" || { echo "ERROR: kernel has no policy routing."; exit 1; }
+        for pkg in coreutils-timeout ucode-mod-socket kmod-amneziawg amneziawg-tools luci-proto-amneziawg; do
+          grep -q "^$pkg " bin/targets/msm89xx/msm8916/openwrt-msm89xx-msm8916-generic-m9s.manifest || {
+            echo "ERROR: package missing from image: $pkg"; exit 1; }
+        done
         echo "status=success" >> $GITHUB_OUTPUT
         echo "DEVICE_NAME=m9s" >> $GITHUB_ENV
         echo "FILE_DATE=$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
