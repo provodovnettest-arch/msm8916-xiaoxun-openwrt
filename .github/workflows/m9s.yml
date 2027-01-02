@@ -277,7 +277,8 @@ jobs:
         date -u '+%Y-%m-%d %H:%M:%S' > /etc/m9s-time
         list=""
         for f in etc/config/csqtt etc/config/firewall etc/config/network etc/config/wireless \
-        	etc/config/dhcp etc/config/system etc/shadow etc/dropbear etc/m9s-time; do
+        	etc/config/dhcp etc/config/system etc/shadow etc/dropbear etc/m9s-time \
+        	etc/m9s-direct.txt etc/m9s-split-off; do
         	[ -e "/$f" ] && list="$list $f"
         done
         umask 077
@@ -346,7 +347,7 @@ jobs:
 
         state_sum() {
         	( cd / && cat etc/config/csqtt etc/config/firewall etc/config/network etc/config/wireless \
-        		etc/config/dhcp etc/config/system etc/shadow etc/dropbear/* 2>/dev/null ) | md5sum
+        		etc/config/dhcp etc/config/system etc/shadow etc/dropbear/* etc/m9s-direct.txt etc/m9s-split-off 2>/dev/null ) | md5sum
         }
 
         awg_works() {
@@ -354,11 +355,38 @@ jobs:
         	ping -c 1 -W 3 -I awg0 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 3 -I awg0 8.8.8.8 >/dev/null 2>&1
         }
 
+        csqtt_works() {
+        	[ -d /sys/class/net/csqtt0 ] || return 1
+        	csqtt status 2>/dev/null | grep -q 'tun=yes session=yes'
+        }
+
+        # "throw" routes send these networks back to the normal (direct) routing table
+        direct_add() {
+        	sed 's#^#route replace throw #; s#$# table 100#' > /tmp/m9s-throw.batch
+        	[ -s /tmp/m9s-throw.batch ] || return 0
+        	ip -force -batch /tmp/m9s-throw.batch >/dev/null 2>&1 ||
+        		while read -r args; do ip $args 2>/dev/null; done < /tmp/m9s-throw.batch
+        }
+
+        # the user's own list: one address, network or domain per line
+        own_list() {
+        	[ -f /etc/m9s-direct.txt ] || return 0
+        	tr -d '\r' < /etc/m9s-direct.txt | while read -r e _; do
+        		case "$e" in
+        			''|'#'*) ;;
+        			*[a-zA-Z]*) nslookup "$e" 127.0.0.1 2>/dev/null | awk '/^Name:/{f=1} f && /^Address/{print $NF}' | grep -E '^[0-9.]+$' ;;
+        			*) echo "$e" ;;
+        		esac
+        	done
+        }
+
+        [ -f /etc/m9s-split-off ] || direct_add < /usr/share/m9s/direct-ru.txt
+
         saved=""
         m9s_part >/dev/null && dd if="$(m9s_part)" bs=512 count=1 2>/dev/null | grep -q '^M9S1 ' && saved=$(state_sum)
         pending=""
         stable=0
-        awg=0
+        use=""
         timed=0
         n=0
         while true; do
@@ -368,16 +396,21 @@ jobs:
         		[ -x /etc/init.d/csqtt ] && /etc/init.d/csqtt restart
         	fi
         	ip rule show | grep -q 'iif br-lan lookup 100' || ip rule add iif br-lan lookup 100 priority 1000
-        	# AmneziaWG (direct, faster) has priority while it answers, otherwise CSQTT
+        	# priority: CSQTT, then AmneziaWG
         	if [ $((n % 6)) = 0 ]; then
-        		if awg_works; then awg=1; else awg=0; fi
+        		if csqtt_works; then use=csqtt0
+        		elif awg_works; then use=awg0
+        		elif [ -d /sys/class/net/csqtt0 ]; then use=csqtt0
+        		else use=""
+        		fi
         	fi
-        	if [ "$awg" = 1 ]; then
-        		ip route replace default dev awg0 table 100 2>/dev/null
-        	elif [ -d /sys/class/net/csqtt0 ]; then
-        		ip route replace default dev csqtt0 table 100 2>/dev/null
+        	if [ -n "$use" ] && [ -d /sys/class/net/$use ]; then
+        		ip route replace default dev $use table 100 2>/dev/null
         	else
         		ip route del default table 100 2>/dev/null
+        	fi
+        	if [ $((n % 120)) = 2 ] && [ ! -f /etc/m9s-split-off ]; then
+        		own_list | direct_add
         	fi
         	# save changed settings once they have been stable for a minute
         	cur=$(state_sum)
@@ -446,6 +479,15 @@ jobs:
         69ef5c770f8e08a4cbac82b4d06e2076c47f6fbeaab2faaa5d4d309f026c639c  luci-app-csqtt-3.0-openwrt-25.12.5-all.apk
         M9SEOF
         sha256sum -c /tmp/m9s.sha256
+        # Russian networks that bypass the VPN
+        git clone -q https://github.com/lib4u/amnezia-tunneling-ru.git /tmp/ru
+        git -C /tmp/ru checkout -q f5e6ce960c992e1c8316a76603786d4a7622cec9
+        python3 -c 'import json, ipaddress
+        for e in json.load(open("/tmp/ru/amnezia-ip-lite.json")):
+            n = ipaddress.ip_network(e["hostname"], False)
+            if n.version == 4 and n.prefixlen >= 8:
+                print(n)' > direct-ru.txt
+        test "$(wc -l < direct-ru.txt)" -gt 500
 
     - name: Download package
       id: package
